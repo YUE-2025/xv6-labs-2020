@@ -9,6 +9,10 @@ struct sleeplock;
 struct stat;
 struct superblock;
 
+void printf(char*, ...); 
+void panic(char*) __attribute__((noreturn)); 
+void printfinit(void); 
+void backtrace(void);
 // bio.c
 void            binit(void);
 struct buf*     bread(uint, uint);
