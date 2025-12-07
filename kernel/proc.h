@@ -93,6 +93,11 @@ struct proc {
   int killed;                  // If non-zero, have been killed
   int xstate;                  // Exit status to be returned to parent's wait
   int pid;                     // Process ID
+  int interval;           // 触发alarm handler的时间间隔
+  uint64 handler;         // handler在用户态的虚拟地址
+  int ticks;              // 计时器，记录从上次触发handler到现在经过的ticks数量
+  int in_alarm_handler;   // 标志位，表示是否正在处理alarm（避免重入）
+  struct trapframe *saved_trapframe; // 保存原来的trapframe
 
   // these are private to the process, so p->lock need not be held.
   uint64 kstack;               // Virtual address of kernel stack
