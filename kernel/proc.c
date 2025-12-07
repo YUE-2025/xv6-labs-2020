@@ -146,6 +146,9 @@ freeproc(struct proc *p)
   p->trapframe = 0;
   if(p->pagetable)
     proc_freepagetable(p->pagetable, p->sz);
+  if(p->saved_trapframe)
+  kfree((void*)p->saved_trapframe);
+  p->saved_trapframe = 0;
   p->pagetable = 0;
   p->sz = 0;
   p->pid = 0;
