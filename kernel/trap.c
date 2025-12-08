@@ -65,8 +65,24 @@ usertrap(void)
     intr_on();
 
     syscall();
-  } else if((which_dev = devintr()) != 0){
-    // ok
+  } else if(r_scause() == 13 || r_scause() == 15) {
+        char *pa;
+        uint64 va = r_stval();
+        if((pa = kalloc()) != 0) {
+            uint64 aligned_va = PGROUNDDOWN(va);
+            memset(pa, 0, PGSIZE);
+            if(mappages(p->pagetable, aligned_va, PGSIZE, (uint64)pa, 
+                        PTE_W|PTE_R|PTE_U|PTE_X) != 0) {
+                kfree(pa);
+                printf("usertrap(): mappages() failed\n");
+                p->killed = 1;
+            }
+        } else {
+            printf("usertrap(): kalloc() failed\n");
+            p->killed = 1;
+        }
+    } else if((which_dev = devintr()) != 0){
+      // ok
   } else {
     printf("usertrap(): unexpected scause %p pid=%d\n", r_scause(), p->pid);
     printf("            sepc=%p stval=%p\n", r_sepc(), r_stval());
