@@ -66,17 +66,26 @@ usertrap(void)
 
     syscall();
   } else if(r_scause() == 13 || r_scause() == 15) {
-        char *pa;
-        uint64 va = r_stval();
-        if((pa = kalloc()) != 0) {
-            uint64 aligned_va = PGROUNDDOWN(va);
-            memset(pa, 0, PGSIZE);
-            if(mappages(p->pagetable, aligned_va, PGSIZE, (uint64)pa, 
-                        PTE_W|PTE_R|PTE_U|PTE_X) != 0) {
-                kfree(pa);
-                printf("usertrap(): mappages() failed\n");
-                p->killed = 1;
-            }
+        uint64 va = r_stval();;
+        if (va >= p->sz) {
+            p->killed = 1;
+            goto end;
+        }
+        if (va < PGROUNDUP(p->trapframe->sp)) {
+            p->killed = 1;
+            goto end;
+        }
+        char *pa = kalloc();
+        if(pa != 0) {
+        uint64 aligned_va = PGROUNDDOWN(va);
+        memset(pa, 0, PGSIZE);
+        if(mappages(p->pagetable, aligned_va, PGSIZE, (uint64)pa, 
+          PTE_W|PTE_R|PTE_U|PTE_X) != 0) {
+          kfree(pa);
+          printf("usertrap(): mappages() failed\n");
+          p->killed = 1;
+          goto end;
+        }
         } else {
             printf("usertrap(): kalloc() failed\n");
             p->killed = 1;
@@ -88,7 +97,7 @@ usertrap(void)
     printf("            sepc=%p stval=%p\n", r_sepc(), r_stval());
     p->killed = 1;
   }
-
+  end:
   if(p->killed)
     exit(-1);
 

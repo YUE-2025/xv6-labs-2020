@@ -49,7 +49,16 @@ sys_sbrk(void)
   struct proc *p=myproc();
   addr=p->sz;
   p->sz+=n;
-  
+  if (n > 0) {
+        p->sz += n;
+    } else if (n < 0) {
+        uint64 new_sz = p->sz + n; 
+        if (new_sz < PGROUNDUP(p->trapframe->sp)) {
+            return -1;
+        }
+        uint64 old_sz = p->sz;
+        p->sz = uvmdealloc(p->pagetable, old_sz, new_sz);
+    }
   return addr;
 }
 

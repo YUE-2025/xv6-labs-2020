@@ -1,4 +1,7 @@
 // Saved registers for kernel context switches.
+#ifndef _PROC_H_
+#define _PROC_H_
+#include "spinlock.h"
 struct context {
   uint64 ra;
   uint64 sp;
@@ -104,3 +107,4 @@ struct proc {
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
 };
+#endif
