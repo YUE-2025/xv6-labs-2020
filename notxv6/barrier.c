@@ -10,7 +10,7 @@ static int round = 0;
 struct barrier {
   pthread_mutex_t barrier_mutex;
   pthread_cond_t barrier_cond;
-  int nthread;      // Number of threads that have reached this round of the barrier
+  int count;      // Number of threads that have reached this round of the barrier
   int round;     // Barrier round
 } bstate;
 
@@ -19,17 +19,29 @@ barrier_init(void)
 {
   assert(pthread_mutex_init(&bstate.barrier_mutex, NULL) == 0);
   assert(pthread_cond_init(&bstate.barrier_cond, NULL) == 0);
-  bstate.nthread = 0;
+  bstate.count = 0;
+  bstate.round=0;
 }
 
 static void 
 barrier()
 {
-  // YOUR CODE HERE
-  //
-  // Block until all threads have called barrier() and
-  // then increment bstate.round.
-  //
+   pthread_mutex_lock(&bstate.barrier_mutex);
+
+  int my_round = bstate.round;
+
+  bstate.count++;
+
+  if (bstate.count == nthread) {
+    bstate.count = 0;   
+    bstate.round++;              
+    pthread_cond_broadcast(&bstate.barrier_cond); 
+  } else {
+    while (my_round == bstate.round) {
+      pthread_cond_wait(&bstate.barrier_cond, &bstate.barrier_mutex);
+    }
+  }
+  pthread_mutex_unlock(&bstate.barrier_mutex);
   
 }
 
@@ -75,4 +87,5 @@ main(int argc, char *argv[])
     assert(pthread_join(tha[i], &value) == 0);
   }
   printf("OK; passed\n");
+  return 0;
 }
