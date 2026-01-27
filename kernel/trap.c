@@ -41,45 +41,81 @@ usertrap(void)
   if((r_sstatus() & SSTATUS_SPP) != 0)
     panic("usertrap: not from user mode");
 
-  // send interrupts and exceptions to kerneltrap(),
-  // since we're now in the kernel.
   w_stvec((uint64)kernelvec);
 
   struct proc *p = myproc();
   
-  // save user program counter.
   p->trapframe->epc = r_sepc();
   
   if(r_scause() == 8){
-    // system call
-
     if(p->killed)
       exit(-1);
 
-    // sepc points to the ecall instruction,
-    // but we want to return to the next instruction.
     p->trapframe->epc += 4;
 
-    // an interrupt will change sstatus &c registers,
-    // so don't enable until done with those registers.
     intr_on();
-
     syscall();
+    
   } else if((which_dev = devintr()) != 0){
-    // ok
+
+  } else if(r_scause() == 13 || r_scause() == 15) {
+    uint64 va = r_stval();
+    
+    if(va >= p->sz || va >= MAXVA) {
+      p->killed = 1;
+      goto killed;
+    }
+    
+    pte_t *pte = walk(p->pagetable, va, 0);
+    if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0) {
+      p->killed = 1;
+      goto killed;
+    }
+    
+    if((*pte & PTE_COW) != 0) {
+      uint64 pa = PTE2PA(*pte);
+      uint64 new_pa = (uint64)kalloc();
+      
+      if(new_pa == 0) {
+        p->killed = 1;
+        goto killed;
+      }
+      
+      memmove((void*)new_pa, (void*)pa, PGSIZE);
+
+      uint64 flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
+      *pte = PA2PTE(new_pa) | flags;
+      
+      kfree((void*)pa);
+
+    } else {
+
+      p->killed = 1;
+      goto killed;
+    }
   } else {
     printf("usertrap(): unexpected scause %p pid=%d\n", r_scause(), p->pid);
     printf("            sepc=%p stval=%p\n", r_sepc(), r_stval());
     p->killed = 1;
+    goto killed;
   }
 
   if(p->killed)
     exit(-1);
 
-  // give up the CPU if this is a timer interrupt.
   if(which_dev == 2)
     yield();
 
+  usertrapret();
+  return;
+
+killed:
+  if(p->killed)
+    exit(-1);
+  
+  if(which_dev == 2)
+    yield();
+    
   usertrapret();
 }
 

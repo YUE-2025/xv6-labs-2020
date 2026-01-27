@@ -22,13 +22,66 @@ struct {
   struct spinlock lock;
   struct run *freelist;
 } kmem;
+struct {
+  struct spinlock lock;
+  int refcount[PHYSTOP / PGSIZE];
+} pageref;
+void
+pagerefinit()
+{
+  initlock(&pageref.lock, "pageref");
+  for(int i = 0; i < (PHYSTOP / PGSIZE); i++) {
+    pageref.refcount[i] = 0;
+  }
+}
 
 void
 kinit()
 {
   initlock(&kmem.lock, "kmem");
   freerange(end, (void*)PHYSTOP);
+  pagerefinit();
 }
+int
+pa2index(uint64 pa)
+{
+  return (pa - KERNBASE) / PGSIZE;
+}
+
+void
+incref(uint64 pa)
+{
+  acquire(&pageref.lock);
+  int idx = pa2index(pa);
+  if(pa < KERNBASE || pa >= PHYSTOP) {
+    panic("incref: invalid pa");
+  }
+  pageref.refcount[idx]++;
+  release(&pageref.lock);
+}
+int
+decref(uint64 pa)
+{
+  acquire(&pageref.lock);
+  int idx = pa2index(pa);
+  if(pa < KERNBASE || pa >= PHYSTOP) {
+    panic("decref: invalid pa");
+  }
+  pageref.refcount[idx]--;
+  int ref = pageref.refcount[idx];
+  release(&pageref.lock);
+  return ref;
+}
+int
+getref(uint64 pa)
+{
+  acquire(&pageref.lock);
+  int idx = pa2index(pa);
+  int ref = pageref.refcount[idx];
+  release(&pageref.lock);
+  return ref;
+}
+
 
 void
 freerange(void *pa_start, void *pa_end)
@@ -50,6 +103,11 @@ kfree(void *pa)
 
   if(((uint64)pa % PGSIZE) != 0 || (char*)pa < end || (uint64)pa >= PHYSTOP)
     panic("kfree");
+
+  int ref = decref((uint64)pa);
+  if(ref > 0) {
+    return;
+  }
 
   // Fill with junk to catch dangling refs.
   memset(pa, 1, PGSIZE);
@@ -76,7 +134,11 @@ kalloc(void)
     kmem.freelist = r->next;
   release(&kmem.lock);
 
-  if(r)
+  if(r){
     memset((char*)r, 5, PGSIZE); // fill with junk
+    uint64 pa = (uint64)r;
+    int idx = pa2index(pa);
+    pageref.refcount[idx] = 1;
+  }
   return (void*)r;
 }
